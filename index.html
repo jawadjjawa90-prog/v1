@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Binance Multi-Timeframe Uptrend Scanner</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#0b0e14;
+  color:#eaecef;
+  font-family:Arial,sans-serif;
+}
+header{
+  background:#181a20;
+  padding:16px;
+  border-bottom:1px solid #2b3139;
+}
+h1{
+  margin:0;
+  color:#fcd535;
+  font-size:22px;
+}
+.sub{
+  color:#848e9c;
+  margin-top:7px;
+  font-size:13px;
+}
+button{
+  background:#fcd535;
+  color:#111;
+  border:0;
+  padding:10px 14px;
+  border-radius:5px;
+  font-weight:bold;
+  cursor:pointer;
+}
+button:hover{opacity:.85}
+button.active{
+  background:#fff;
+  outline:2px solid #fcd535;
+}
+.controls{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:14px;
+  align-items:center;
+}
+.status{
+  color:#848e9c;
+  font-size:13px;
+}
+.stats{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:10px;
+  padding:0 14px 14px;
+}
+.stat{
+  background:#181a20;
+  padding:12px;
+  border:1px solid #2b3139;
+  border-radius:6px;
+}
+.stat small{
+  display:block;
+  color:#848e9c;
+  margin-bottom:7px;
+}
+.stat strong{
+  font-size:20px;
+  color:#fcd535;
+}
+main{
+  padding:14px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px;
+}
+.panel{
+  background:#181a20;
+  border:1px solid #2b3139;
+  border-radius:7px;
+  overflow:hidden;
+}
+.panel h2{
+  font-size:16px;
+  margin:0;
+  padding:14px;
+  border-bottom:1px solid #2b3139;
+}
+.panel h2 span{
+  color:#0ecb81;
+}
+.tablewrap{
+  max-height:350px;
+  overflow:auto;
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+th,td{
+  padding:11px 9px;
+  border-bottom:1px solid #2b3139;
+  text-align:left;
+  white-space:nowrap;
+}
+th{
+  color:#848e9c;
+  position:sticky;
+  top:0;
+  background:#181a20;
+}
+.coin{
+  color:#fcd535;
+  font-weight:bold;
+  cursor:pointer;
+}
+.coin:hover{text-decoration:underline}
+.up{color:#0ecb81;font-weight:bold}
+.common{
+  grid-column:1/-1;
+}
+.chartPanel{
+  margin:0 14px 14px;
+  background:#181a20;
+  border:1px solid #2b3139;
+  border-radius:7px;
+  overflow:hidden;
+}
+.chartHeader{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:12px;
+  border-bottom:1px solid #2b3139;
+}
+.chartHeader h2{
+  margin:0;
+  font-size:16px;
+  color:#fcd535;
+}
+.chartTools{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.chartTools button{
+  padding:7px 10px;
+  font-size:12px;
+  background:#2b3139;
+  color:#eaecef;
+}
+.chartTools button.active{
+  background:#fcd535;
+  color:#111;
+}
+#chartArea{
+  height:590px;
+  position:relative;
+  background:#131722;
+}
+#tvchart{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+#drawCanvas{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  z-index:5;
+}
+.note{
+  color:#848e9c;
+  font-size:12px;
+  padding:10px 12px;
+}
+@media(max-width:800px){
+  main{grid-template-columns:1fr}
+  .common{grid-column:auto}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  #chartArea{height:520px}
+  h1{font-size:18px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Binance Multi-Timeframe Uptrend Scanner</h1>
+  <div class="sub">Daily Uptrend • Hourly Uptrend • Both Timeframes Match</div>
+</header>
+
+<div class="controls">
+  <button id="scanBtn" onclick="startScan()">START SCAN</button>
+  <button onclick="clearResults()">CLEAR RESULTS</button>
+  <span class="status" id="status">Ready to scan Binance USDT Spot markets.</span>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <small>Coins Scanned</small>
+    <strong id="scanned">0</strong>
+  </div>
+  <div class="stat">
+    <small>Daily Uptrend</small>
+    <strong id="dailyCount">0</strong>
+  </div>
+  <div class="stat">
+    <small>Hourly Uptrend</small>
+    <strong id="hourlyCount">0</strong>
+  </div>
+  <div class="stat">
+    <small>Both Match</small>
+    <strong id="commonCount">0</strong>
+  </div>
+</div>
+
+<main>
+
+<section class="panel">
+  <h2>Daily Uptrend — <span>1D</span></h2>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Coin</th><th>Price</th><th>Timeframe</th><th>Trend</th></tr>
+      </thead>
+      <tbody id="dailyBody"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Hourly Uptrend — <span>1H</span></h2>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Coin</th><th>Price</th><th>Timeframe</th><th>Trend</th></tr>
+      </thead>
+      <tbody id="hourlyBody"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel common">
+  <h2>Both Timeframes Match — <span>1D + 1H</span></h2>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Coin</th><th>Price</th><th>1D</th><th>1H</th><th>Match</th>
+        </tr>
+      </thead>
+      <tbody id="commonBody"></tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<section class="chartPanel">
+  <div class="chartHeader">
+    <h2 id="chartTitle">TradingView Chart — Select a Coin</h2>
+    <div class="chartTools">
+      <button class="active" onclick="setTool('cursor',this)">Cursor</button>
+      <button onclick="setTool('trend',this)">Trend Line</button>
+      <button onclick="setTool('horizontal',this)">Horizontal Line</button>
+      <button onclick="setTool('vertical',this)">Vertical Line</button>
+      <button onclick="setTool('path',this)">Path / Brush</button>
+      <button onclick="setTool('arrow',this)">Arrow</button>
+      <button onclick="setTool('rectangle',this)">Rectangle</button>
+      <button onclick="clearDrawings()">Clear Drawings</button>
+    </div>
+  </div>
+
+  <div id="chartArea">
+    <div id="tvchart"></div>
+    <canvas id="drawCanvas"></canvas>
+  </div>
+
+  <div class="note">
+    RSI 14 is displayed in a separate panel below the chart. Drawing tools are an overlay and are not automatically anchored to price/time when the chart is moved or zoomed.
+  </div>
+</section>
+
+<script>
+const API = "https://api.binance.com/api/v3";
+const $ = id => document.getElementById(id);
+
+let dailyCoins = [];
+let hourlyCoins = [];
+let commonCoins = [];
+let scanned = 0;
+let running = false;
+let currentSymbol = "BTCUSDT";
+let tvWidget = null;
+
+const CONCURRENCY = 8;
+const MAX_COINS = 150;
+
+function formatPrice(price){
+  if(!Number.isFinite(price)) return "-";
+  if(price < 1) return price.toFixed(6);
+  if(price < 100) return price.toFixed(4);
+  return price.toFixed(2);
+}
+
+function isLeveraged(symbol){
+  return /(UP|DOWN|BULL|BEAR)USDT$/.test(symbol);
+}
+
+async function apiFetch(url){
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),10000);
+
+  try{
+    const response = await fetch(url,{signal:controller.signal});
+    if(!response.ok) throw new Error("API error "+response.status);
+    return await response.json();
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+async function getTopSymbols(){
+  const info = await apiFetch(API+"/exchangeInfo");
+  const tickers = await apiFetch(API+"/ticker/24hr");
+
+  const tradable = new Set(
+    info.symbols
+      .filter(s =>
+        s.status === "TRADING" &&
+        s.quoteAsset === "USDT" &&
+        s.isSpotTradingAllowed === true &&
+        !isLeveraged(s.symbol)
+      )
+      .map(s=>s.symbol)
+  );
+
+  return tickers
+    .filter(t=>tradable.has(t.symbol))
+    .sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume))
+    .slice(0,MAX_COINS)
+    .map(t=>t.symbol);
+}
+
+function calculateEMA(values,period){
+  const result = [];
+  const k = 2/(period+1);
+  let ema = values[0];
+
+  for(let i=0;i<values.length;i++){
+    if(i===0) ema=values[0];
+    else ema=values[i]*k+ema*(1-k);
+    result.push(ema);
+  }
+  return result;
+}
+
+function isUptrend(closes){
+  if(closes.length < 205) return false;
+
+  const ema50 = calculateEMA(closes,50);
+  const ema200 = calculateEMA(closes,200);
+  const last = closes.length-1;
+
+  return (
+    closes[last] > ema200[last] &&
+    ema50[last] > ema200[last] &&
+    ema50[last] > ema50[last-3]
+  );
+}
+
+async function scanSymbol(symbol){
+  try{
+    const [daily,hourly,ticker] = await Promise.all([
+      apiFetch(`${API}/klines?symbol=${symbol}&interval=1d&limit=210`),
+      apiFetch(`${API}/klines?symbol=${symbol}&interval=1h&limit=210`),
+      apiFetch(`${API}/ticker/price?symbol=${symbol}`)
+    ]);
+
+    const dailyCloses = daily.map(c=>Number(c[4]));
+    const hourlyCloses = hourly.map(c=>Number(c[4]));
+    const price = Number(ticker.price);
+
+    const dailyUp = isUptrend(dailyCloses);
+    const hourlyUp = isUptrend(hourlyCloses);
+
+    return {symbol,price,dailyUp,hourlyUp};
+  }catch(error){
+    return null;
+  }
+}
+
+function addCoinRow(bodyId,item,timeframe){
+  const tr=document.createElement("tr");
+
+  tr.innerHTML=`
+    <td class="coin" onclick="openChart('${item.symbol}')">${item.symbol}</td>
+    <td>${formatPrice(item.price)}</td>
+    <td>${timeframe}</td>
+    <td class="up">UPTREND</td>
+  `;
+
+  $(bodyId).appendChild(tr);
+}
+
+function renderResults(){
+  $("dailyBody").innerHTML="";
+  $("hourlyBody").innerHTML="";
+  $("commonBody").innerHTML="";
+
+  dailyCoins.forEach(item=>addCoinRow("dailyBody",item,"1D"));
+  hourlyCoins.forEach(item=>addCoinRow("hourlyBody",item,"1H"));
+
+  commonCoins.forEach(item=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`
+      <td class="coin" onclick="openChart('${item.symbol}')">${item.symbol}</td>
+      <td>${formatPrice(item.price)}</td>
+      <td class="up">1D: UP</td>
+      <td class="up">1H: UP</td>
+      <td class="up">BOTH MATCH</td>
+    `;
+    $("commonBody").appendChild(tr);
+  });
+
+  $("scanned").textContent=scanned;
+  $("dailyCount").textContent=dailyCoins.length;
+  $("hourlyCount").textContent=hourlyCoins.length;
+  $("commonCount").textContent=commonCoins.length;
+}
+
+async function startScan(){
+  if(running) return;
+
+  running=true;
+  $("scanBtn").disabled=true;
+  $("status").textContent="Loading Binance markets...";
+
+  dailyCoins=[];
+  hourlyCoins=[];
+  commonCoins=[];
+  scanned=0;
+  renderResults();
+
+  try{
+    const symbols=await getTopSymbols();
+    $("status").textContent=`Scanning ${symbols.length} high-volume USDT Spot coins...`;
+
+    for(let i=0;i<symbols.length;i+=CONCURRENCY){
+      const batch=symbols.slice(i,i+CONCURRENCY);
+      const results=await Promise.all(batch.map(scanSymbol));
+
+      results.forEach(item=>{
+        if(!item) return;
+
+        scanned++;
+
+        if(item.dailyUp) dailyCoins.push(item);
+        if(item.hourlyUp) hourlyCoins.push(item);
+        if(item.dailyUp && item.hourlyUp) commonCoins.push(item);
+      });
+
+      renderResults();
+      $("status").textContent=`Scanning... ${scanned} / ${symbols.length}`;
+    }
+
+    $("status").textContent=`Scan completed. ${scanned} coins checked.`;
+  }catch(error){
+    $("status").textContent="Scan failed. Please try again.";
+    console.error(error);
+  }finally{
+    running=false;
+    $("scanBtn").disabled=false;
+  }
+}
+
+function clearResults(){
+  dailyCoins=[];
+  hourlyCoins=[];
+  commonCoins=[];
+  scanned=0;
+  renderResults();
+  $("status").textContent="Results cleared.";
+}
+
+/* TradingView chart with RSI 14 below the main chart */
+function openChart(symbol){
+  currentSymbol=symbol;
+  $("chartTitle").textContent="TradingView Chart — "+symbol;
+
+  $("tvchart").innerHTML="";
+
+  const script=document.createElement("script");
+  script.src="https://s3.tradingview.com/tv.js";
+
+  script.onload=function(){
+    $("tvchart").innerHTML="";
+
+    tvWidget=new TradingView.widget({
+      autosize:true,
+      symbol:"BINANCE:"+symbol,
+      interval:"60",
+      timezone:"Asia/Karachi",
+      theme:"dark",
+      style:"1",
+      locale:"en",
+      enable_publishing:false,
+      allow_symbol_change:true,
+      hide_top_toolbar:false,
+      hide_side_toolbar:false,
+      hide_volume:true,
+      withdateranges:true,
+      details:false,
+      hotlist:false,
+      calendar:false,
+      studies:["RSI@tv-basicstudies"],
+      container_id:"tvchart"
+    });
+  };
+
+  if(window.TradingView){
+    script.onload();
+  }else{
+    document.head.appendChild(script);
+  }
+}
+
+/* Drawing toolbar overlay */
+let activeTool="cursor";
+let drawing=false;
+let startX=0,startY=0;
+let currentPath=[];
+let savedDrawings=[];
+
+const canvas=$("drawCanvas");
+const ctx=canvas.getContext("2d");
+
+function resizeCanvas(){
+  const rect=canvas.getBoundingClientRect();
+  const dpr=window.devicePixelRatio||1;
+
+  canvas.width=rect.width*dpr;
+  canvas.height=rect.height*dpr;
+
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  redrawCanvas();
+}
+
+window.addEventListener("resize",resizeCanvas);
+setTimeout(resizeCanvas,500);
+
+function setTool(tool,button){
+  activeTool=tool;
+
+  document.querySelectorAll(".chartTools button")
+    .forEach(b=>b.classList.remove("active"));
+
+  if(button) button.classList.add("active");
+
+  canvas.style.pointerEvents=tool==="cursor"?"none":"auto";
+  canvas.style.cursor=tool==="cursor"?"default":"crosshair";
+}
+
+function getPos(event){
+  const rect=canvas.getBoundingClientRect();
+  return {
+    x:event.clientX-rect.left,
+    y:event.clientY-rect.top
+  };
+}
+
+function drawItem(item){
+  ctx.strokeStyle="#fcd535";
+  ctx.fillStyle="#fcd535";
+  ctx.lineWidth=2;
+
+  if(item.type==="horizontal"){
+    ctx.beginPath();
+    ctx.moveTo(0,item.y1);
+    ctx.lineTo(canvas.clientWidth,item.y1);
+    ctx.stroke();
+  }
+
+  else if(item.type==="vertical"){
+    ctx.beginPath();
+    ctx.moveTo(item.x1,0);
+    ctx.lineTo(item.x1,canvas.clientHeight);
+    ctx.stroke();
+  }
+
+  else if(item.type==="trend"){
+    ctx.beginPath();
+    ctx.moveTo(item.x1,item.y1);
+    ctx.lineTo(item.x2,item.y2);
+    ctx.stroke();
+  }
+
+  else if(item.type==="arrow"){
+    const dx=item.x2-item.x1;
+    const dy=item.y2-item.y1;
+    const angle=Math.atan2(dy,dx);
+    const head=12;
+
+    ctx.beginPath();
+    ctx.moveTo(item.x1,item.y1);
+    ctx.lineTo(item.x2,item.y2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(item.x2,item.y2);
+    ctx.lineTo(
+      item.x2-head*Math.cos(angle-Math.PI/6),
+      item.y2-head*Math.sin(angle-Math.PI/6)
+    );
+    ctx.lineTo(
+      item.x2-head*Math.cos(angle+Math.PI/6),
+      item.y2-head*Math.sin(angle+Math.PI/6)
+    );
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  else if(item.type==="rectangle"){
+    ctx.strokeRect(
+      item.x1,item.y1,
+      item.x2-item.x1,
+      item.y2-item.y1
+    );
+  }
+
+  else if(item.type==="path"){
+    if(!item.points || item.points.length<2) return;
+
+    ctx.beginPath();
+    ctx.moveTo(item.points[0].x,item.points[0].y);
+
+    item.points.forEach(p=>ctx.lineTo(p.x,p.y));
+    ctx.stroke();
+  }
+}
+
+function redrawCanvas(){
+  ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
+
+  savedDrawings.forEach(drawItem);
+
+  if(drawing && activeTool==="path" && currentPath.length>1){
+    drawItem({type:"path",points:currentPath});
+  }
+}
+
+canvas.addEventListener("pointerdown",event=>{
+  if(activeTool==="cursor") return;
+
+  drawing=true;
+  const p=getPos(event);
+  startX=p.x;
+  startY=p.y;
+  currentPath=[p];
+
+  canvas.setPointerCapture(event.pointerId);
+});
+
+canvas.addEventListener("pointermove",event=>{
+  if(!drawing) return;
+
+  const p=getPos(event);
+
+  if(activeTool==="path"){
+    currentPath.push(p);
+    redrawCanvas();
+    return;
+  }
+
+  redrawCanvas();
+
+  drawItem({
+    type:activeTool,
+    x1:startX,
+    y1:startY,
+    x2:p.x,
+    y2:p.y
+  });
+});
+
+canvas.addEventListener("pointerup",event=>{
+  if(!drawing) return;
+
+  drawing=false;
+  const p=getPos(event);
+
+  if(activeTool==="path"){
+    currentPath.push(p);
+    savedDrawings.push({type:"path",points:[...currentPath]});
+    currentPath=[];
+  }else{
+    savedDrawings.push({
+      type:activeTool,
+      x1:startX,
+      y1:startY,
+      x2:p.x,
+      y2:p.y
+    });
+  }
+
+  redrawCanvas();
+});
+
+function clearDrawings(){
+  savedDrawings=[];
+  currentPath=[];
+  redrawCanvas();
+}
+
+openChart("BTCUSDT");
+</script>
+
+</body>
+</html>
